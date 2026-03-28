@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaxTerrain — North America</title>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #080c10;
+    --surface: rgba(10, 16, 24, 0.85);
+    --border: rgba(255,255,255,0.07);
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --text: #e8edf2;
+    --muted: rgba(232,237,242,0.45);
+    --tax-low: #0d3b2e;
+    --tax-mid: #f59e0b;
+    --tax-high: #ef4444;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    font-family: 'DM Mono', monospace;
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  #map {
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* ── Header ── */
+  #header {
+    position: absolute;
+    top: 28px; left: 32px;
+    z-index: 10;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    pointer-events: none;
+  }
+  #header h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    color: #fff;
+  }
+  #header h1 span { color: var(--accent); }
+  #header p {
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* ── Controls bar ── */
+  #controls {
+    position: absolute;
+    top: 28px; right: 28px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .ctrl-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 7px 14px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.18s;
+    backdrop-filter: blur(12px);
+  }
+  .ctrl-btn:hover, .ctrl-btn.active {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: rgba(0,229,255,0.06);
+  }
+  .ctrl-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+  }
+
+  /* ── Legend ── */
+  #legend {
+    position: absolute;
+    bottom: 40px; left: 32px;
+    z-index: 10;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px 20px;
+    backdrop-filter: blur(16px);
+    min-width: 200px;
+  }
+  #legend .leg-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .grad-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, #1a9e6e, #f59e0b, #ef4444);
+    margin-bottom: 6px;
+  }
+  .grad-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  .leg-items {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .leg-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .leg-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── Popup ── */
+  #popup {
+    position: absolute;
+    z-index: 20;
+    display: none;
+    pointer-events: none;
+  }
+  .popup-inner {
+    background: rgba(8, 12, 16, 0.96);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--accent);
+    border-radius: 4px;
+    padding: 16px 18px;
+    min-width: 220px;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 24px 48px rgba(0,0,0,0.6);
+    transform: translate(-50%, -110%);
+  }
+  .popup-name {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    color: #fff;
+    margin-bottom: 12px;
+  }
+  .popup-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 20px;
+  }
+  .popup-row:last-child { border-bottom: none; }
+  .popup-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .popup-val {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .popup-val.accent { color: var(--accent); }
+  .popup-val.warn { color: var(--accent2); }
+
+  /* ── Stats sidebar ── */
+  #stats {
+    position: absolute;
+    top: 50%; right: 28px;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-radius: 3px;
+    padding: 10px 14px;
+    backdrop-filter: blur(12px);
+    min-width: 130px;
+  }
+  .stat-label {
+    font-size: 8px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .stat-val {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .stat-val small {
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  /* ── Zoom hint ── */
+  #hint {
+    position: absolute;
+    bottom: 40px; right: 28px;
+    z-index: 10;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.9;
+    pointer-events: none;
+  }
+  #hint span { color: var(--accent); }
+
+  /* ── Loading ── */
+  #loading {
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    gap: 18px;
+    transition: opacity 0.6s;
+  }
+  #loading h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+  #loading h2 span { color: var(--accent); }
+  #loading p {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* MapLibre overrides */
+  .maplibregl-ctrl-bottom-right,
+  .maplibregl-ctrl-bottom-left { display: none; }
+  .maplibregl-canvas { cursor: crosshair !important; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <h2>Tax<span>Terrain</span></h2>
+  <p>Loading North America</p>
+</div>
+
+<div id="map"></div>
+
+<div id="header">
+  <h1>Tax<span>Terrain</span></h1>
+  <p>North America · State &amp; Local Tax Rates</p>
+</div>
+
+<div id="controls">
+  <button class="ctrl-btn active" onclick="setLayer('income')">Income Tax</button>
+  <button class="ctrl-btn" onclick="setLayer('sales')">Sales Tax</button>
+  <button class="ctrl-btn" onclick="setLayer('property')">Property Tax</button>
+  <button class="ctrl-btn" onclick="setLayer('corporate')">Corporate</button>
+  <div class="ctrl-sep"></div>
+  <button class="ctrl-btn" id="btn-pa" onclick="focusPA()">PA · 2,600 Areas</button>
+</div>
+
+<div id="stats">
+  <div class="stat-card">
+    <div class="stat-label">Highest Rate</div>
+    <div class="stat-val" id="stat-high">13.3<small>%</small></div>
+  </div>
+  <div class="stat-card" style="border-left-color: var(--accent2)">
+    <div class="stat-label">US Avg</div>
+    <div class="stat-val" id="stat-avg">5.0<small>%</small></div>
+  </div>
+  <div class="stat-card" style="border-left-color: #1a9e6e">
+    <div class="stat-label">No Income Tax</div>
+    <div class="stat-val" id="stat-zero">9<small> states</small></div>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="leg-title">Effective Rate</div>
+  <div class="grad-bar"></div>
+  <div class="grad-labels">
+    <span>0%</span><span>5%</span><span>10%+</span>
+  </div>
+  <div class="leg-items">
+    <div class="leg-item"><div class="leg-dot" style="background:#1a9e6e"></div>0–3% · Low burden</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#f59e0b"></div>3–7% · Moderate</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#ef4444"></div>7%+ · High burden</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#334155"></div>No / exempt</div>
+  </div>
+</div>
+
+<div id="popup"><div class="popup-inner" id="popup-inner"></div></div>
+
+<div id="hint">
+  <span>scroll</span> to zoom · <span>drag</span> to orbit<br>
+  <span>click</span> any state for details
+</div>
+
+<script>
+// ── Simulated tax data by US state (FIPS codes) ──
+const TAX_DATA = {
+  income: {
+    "01":{name:"Alabama",rate:5.0,local:0,rank:22,trend:"stable"},
+    "02":{name:"Alaska",rate:0,local:0,rank:1,trend:"stable"},
+    "04":{name:"Arizona",rate:2.5,local:0,rank:8,trend:"down"},
+    "05":{name:"Arkansas",rate:4.9,local:0,rank:21,trend:"down"},
+    "06":{name:"California",rate:13.3,local:0,rank:51,trend:"up"},
+    "08":{name:"Colorado",rate:4.4,local:0,rank:18,trend:"stable"},
+    "09":{name:"Connecticut",rate:6.99,local:0,rank:38,trend:"stable"},
+    "10":{name:"Delaware",rate:6.6,local:0,rank:35,trend:"stable"},
+    "12":{name:"Florida",rate:0,local:0,rank:1,trend:"stable"},
+    "13":{name:"Georgia",rate:5.49,local:0,rank:27,trend:"down"},
+    "15":{name:"Hawaii",rate:11.0,local:0,rank:50,trend:"stable"},
+    "16":{name:"Idaho",rate:5.8,local:0,rank:30,trend:"down"},
+    "17":{name:"Illinois",rate:4.95,local:0,rank:20,trend:"stable"},
+    "18":{name:"Indiana",rate:3.05,local:0,rank:11,trend:"down"},
+    "19":{name:"Iowa",rate:5.7,local:0,rank:29,trend:"down"},
+    "20":{name:"Kansas",rate:5.7,local:0,rank:29,trend:"stable"},
+    "21":{name:"Kentucky",rate:4.5,local:0,rank:19,trend:"stable"},
+    "22":{name:"Louisiana",rate:3.0,local:0,rank:10,trend:"stable"},
+    "23":{name:"Maine",rate:7.15,local:0,rank:40,trend:"stable"},
+    "24":{name:"Maryland",rate:5.75,local:3.2,rank:32,trend:"stable"},
+    "25":{name:"Massachusetts",rate:5.0,local:0,rank:22,trend:"stable"},
+    "26":{name:"Michigan",rate:4.05,local:0,rank:15,trend:"stable"},
+    "27":{name:"Minnesota",rate:9.85,local:0,rank:47,trend:"stable"},
+    "28":{name:"Mississippi",rate:5.0,local:0,rank:22,trend:"down"},
+    "29":{name:"Missouri",rate:4.95,local:0,rank:20,trend:"stable"},
+    "30":{name:"Montana",rate:5.9,local:0,rank:31,trend:"stable"},
+    "31":{name:"Nebraska",rate:5.84,local:0,rank:31,trend:"down"},
+    "32":{name:"Nevada",rate:0,local:0,rank:1,trend:"stable"},
+    "33":{name:"New Hampshire",rate:0,local:0,rank:1,trend:"stable"},
+    "34":{name:"New Jersey",rate:10.75,local:0,rank:49,trend:"stable"},
+    "35":{name:"New Mexico",rate:5.9,local:0,rank:31,trend:"stable"},
+    "36":{name:"New York",rate:10.9,local:3.876,rank:50,trend:"up"},
+    "37":{name:"North Carolina",rate:4.5,local:0,rank:19,trend:"down"},
+    "38":{name:"North Dakota",rate:2.5,local:0,rank:8,trend:"stable"},
+    "39":{name:"Ohio",rate:3.5,local:0,rank:13,trend:"stable"},
+    "40":{name:"Oklahoma",rate:4.75,local:0,rank:19,trend:"stable"},
+    "41":{name:"Oregon",rate:9.9,local:0,rank:48,trend:"stable"},
+    "42":{name:"Pennsylvania",rate:3.07,local:0,rank:12,trend:"stable"},
+    "44":{name:"Rhode Island",rate:5.99,local:0,rank:33,trend:"stable"},
+    "45":{name:"South Carolina",rate:6.4,local:0,rank:34,trend:"down"},
+    "46":{name:"South Dakota",rate:0,local:0,rank:1,trend:"stable"},
+    "47":{name:"Tennessee",rate:0,local:0,rank:1,trend:"stable"},
+    "48":{name:"Texas",rate:0,local:0,rank:1,trend:"stable"},
+    "49":{name:"Utah",rate:4.65,local:0,rank:20,trend:"stable"},
+    "50":{name:"Vermont",rate:8.75,local:0,rank:45,trend:"stable"},
+    "51":{name:"Virginia",rate:5.75,local:0,rank:32,trend:"stable"},
+    "53":{name:"Washington",rate:0,local:0,rank:1,trend:"stable"},
+    "54":{name:"West Virginia",rate:5.12,local:0,rank:25,trend:"down"},
+    "55":{name:"Wisconsin",rate:7.65,local:0,rank:42,trend:"stable"},
+    "56":{name:"Wyoming",rate:0,local:0,rank:1,trend:"stable"},
+  },
+  sales: {
+    "01":{name:"Alabama",rate:4.0,local:5.22,rank:40,trend:"stable"},
+    "02":{name:"Alaska",rate:0,local:1.82,rank:1,trend:"stable"},
+    "04":{name:"Arizona",rate:5.6,local:2.77,rank:22,trend:"stable"},
+    "05":{name:"Arkansas",rate:6.5,local:2.93,rank:45,trend:"stable"},
+    "06":{name:"California",rate:7.25,local:1.57,rank:48,trend:"stable"},
+    "08":{name:"Colorado",rate:2.9,local:4.87,rank:18,trend:"up"},
+    "09":{name:"Connecticut",rate:6.35,local:0,rank:42,trend:"stable"},
+    "10":{name:"Delaware",rate:0,local:0,rank:1,trend:"stable"},
+    "12":{name:"Florida",rate:6.0,local:1.01,rank:34,trend:"stable"},
+    "13":{name:"Georgia",rate:4.0,local:3.35,rank:24,trend:"stable"},
+    "15":{name:"Hawaii",rate:4.0,local:0.44,rank:10,trend:"stable"},
+    "16":{name:"Idaho",rate:6.0,local:0.03,rank:34,trend:"stable"},
+    "17":{name:"Illinois",rate:6.25,local:2.49,rank:43,trend:"stable"},
+    "18":{name:"Indiana",rate:7.0,local:0,rank:46,trend:"stable"},
+    "19":{name:"Iowa",rate:6.0,local:0.94,rank:34,trend:"stable"},
+    "20":{name:"Kansas",rate:6.5,local:2.22,rank:45,trend:"stable"},
+    "21":{name:"Kentucky",rate:6.0,local:0,rank:34,trend:"stable"},
+    "22":{name:"Louisiana",rate:4.45,local:5.1,rank:51,trend:"stable"},
+    "23":{name:"Maine",rate:5.5,local:0,rank:20,trend:"stable"},
+    "24":{name:"Maryland",rate:6.0,local:0,rank:34,trend:"stable"},
+    "25":{name:"Massachusetts",rate:6.25,local:0,rank:43,trend:"stable"},
+    "26":{name:"Michigan",rate:6.0,local:0,rank:34,trend:"stable"},
+    "27":{name:"Minnesota",rate:6.875,local:0.58,rank:46,trend:"stable"},
+    "28":{name:"Mississippi",rate:7.0,local:0.07,rank:46,trend:"stable"},
+    "29":{name:"Missouri",rate:4.225,local:3.94,rank:30,trend:"stable"},
+    "30":{name:"Montana",rate:0,local:0,rank:1,trend:"stable"},
+    "31":{name:"Nebraska",rate:5.5,local:1.44,rank:20,trend:"stable"},
+    "32":{name:"Nevada",rate:6.85,local:1.29,rank:46,trend:"stable"},
+    "33":{name:"New Hampshire",rate:0,local:0,rank:1,trend:"stable"},
+    "34":{name:"New Jersey",rate:6.625,local:0,rank:45,trend:"stable"},
+    "35":{name:"New Mexico",rate:5.0,local:2.72,rank:26,trend:"stable"},
+    "36":{name:"New York",rate:4.0,local:4.49,rank:43,trend:"stable"},
+    "37":{name:"North Carolina",rate:4.75,local:2.22,rank:24,trend:"stable"},
+    "38":{name:"North Dakota",rate:5.0,local:1.85,rank:26,trend:"stable"},
+    "39":{name:"Ohio",rate:5.75,local:1.42,rank:28,trend:"stable"},
+    "40":{name:"Oklahoma",rate:4.5,local:4.47,rank:40,trend:"stable"},
+    "41":{name:"Oregon",rate:0,local:0,rank:1,trend:"stable"},
+    "42":{name:"Pennsylvania",rate:6.0,local:0.34,rank:34,trend:"stable"},
+    "44":{name:"Rhode Island",rate:7.0,local:0,rank:46,trend:"stable"},
+    "45":{name:"South Carolina",rate:6.0,local:1.43,rank:34,trend:"stable"},
+    "46":{name:"South Dakota",rate:4.5,local:1.9,rank:22,trend:"stable"},
+    "47":{name:"Tennessee",rate:7.0,local:2.55,rank:51,trend:"stable"},
+    "48":{name:"Texas",rate:6.25,local:1.9,rank:43,trend:"stable"},
+    "49":{name:"Utah",rate:6.1,local:1.09,rank:38,trend:"stable"},
+    "50":{name:"Vermont",rate:6.0,local:0.25,rank:34,trend:"stable"},
+    "51":{name:"Virginia",rate:5.3,local:0.33,rank:17,trend:"stable"},
+    "53":{name:"Washington",rate:6.5,local:2.67,rank:45,trend:"stable"},
+    "54":{name:"West Virginia",rate:6.0,local:0.4,rank:34,trend:"stable"},
+    "55":{name:"Wisconsin",rate:5.0,local:0.43,rank:26,trend:"stable"},
+    "56":{name:"Wyoming",rate:4.0,local:1.36,rank:14,trend:"stable"},
+  },
+  property: {
+    "01":{name:"Alabama",rate:0.41,local:0,rank:3,trend:"stable"},
+    "02":{name:"Alaska",rate:1.04,local:0,rank:25,trend:"stable"},
+    "04":{name:"Arizona",rate:0.63,local:0,rank:12,trend:"up"},
+    "05":{name:"Arkansas",rate:0.63,local:0,rank:12,trend:"stable"},
+    "06":{name:"California",rate:0.76,local:0,rank:16,trend:"stable"},
+    "08":{name:"Colorado",rate:0.51,local:0,rank:8,trend:"up"},
+    "09":{name:"Connecticut",rate:2.15,local:0,rank:47,trend:"stable"},
+    "10":{name:"Delaware",rate:0.57,local:0,rank:10,trend:"stable"},
+    "12":{name:"Florida",rate:0.89,local:0,rank:21,trend:"up"},
+    "13":{name:"Georgia",rate:0.92,local:0,rank:22,trend:"stable"},
+    "15":{name:"Hawaii",rate:0.28,local:0,rank:1,trend:"stable"},
+    "16":{name:"Idaho",rate:0.69,local:0,rank:14,trend:"up"},
+    "17":{name:"Illinois",rate:2.23,local:0,rank:48,trend:"stable"},
+    "18":{name:"Indiana",rate:0.85,local:0,rank:19,trend:"stable"},
+    "19":{name:"Iowa",rate:1.57,local:0,rank:38,trend:"stable"},
+    "20":{name:"Kansas",rate:1.41,local:0,rank:34,trend:"stable"},
+    "21":{name:"Kentucky",rate:0.86,local:0,rank:20,trend:"stable"},
+    "22":{name:"Louisiana",rate:0.55,local:0,rank:9,trend:"stable"},
+    "23":{name:"Maine",rate:1.36,local:0,rank:31,trend:"stable"},
+    "24":{name:"Maryland",rate:1.09,local:0,rank:27,trend:"stable"},
+    "25":{name:"Massachusetts",rate:1.23,local:0,rank:30,trend:"stable"},
+    "26":{name:"Michigan",rate:1.54,local:0,rank:37,trend:"stable"},
+    "27":{name:"Minnesota",rate:1.12,local:0,rank:28,trend:"stable"},
+    "28":{name:"Mississippi",rate:0.81,local:0,rank:18,trend:"stable"},
+    "29":{name:"Missouri",rate:0.97,local:0,rank:23,trend:"stable"},
+    "30":{name:"Montana",rate:0.84,local:0,rank:18,trend:"stable"},
+    "31":{name:"Nebraska",rate:1.73,local:0,rank:41,trend:"stable"},
+    "32":{name:"Nevada",rate:0.60,local:0,rank:11,trend:"up"},
+    "33":{name:"New Hampshire",rate:2.18,local:0,rank:46,trend:"stable"},
+    "34":{name:"New Jersey",rate:2.23,local:0,rank:48,trend:"stable"},
+    "35":{name:"New Mexico",rate:0.80,local:0,rank:17,trend:"stable"},
+    "36":{name:"New York",rate:1.73,local:0,rank:41,trend:"stable"},
+    "37":{name:"North Carolina",rate:0.80,local:0,rank:17,trend:"stable"},
+    "38":{name:"North Dakota",rate:0.98,local:0,rank:24,trend:"stable"},
+    "39":{name:"Ohio",rate:1.59,local:0,rank:39,trend:"stable"},
+    "40":{name:"Oklahoma",rate:0.90,local:0,rank:21,trend:"stable"},
+    "41":{name:"Oregon",rate:0.97,local:0,rank:23,trend:"stable"},
+    "42":{name:"Pennsylvania",rate:1.58,local:0,rank:38,trend:"stable"},
+    "44":{name:"Rhode Island",rate:1.63,local:0,rank:40,trend:"stable"},
+    "45":{name:"South Carolina",rate:0.57,local:0,rank:10,trend:"stable"},
+    "46":{name:"South Dakota",rate:1.22,local:0,rank:29,trend:"stable"},
+    "47":{name:"Tennessee",rate:0.71,local:0,rank:15,trend:"stable"},
+    "48":{name:"Texas",rate:1.80,local:0,rank:43,trend:"up"},
+    "49":{name:"Utah",rate:0.63,local:0,rank:12,trend:"stable"},
+    "50":{name:"Vermont",rate:1.90,local:0,rank:44,trend:"stable"},
+    "51":{name:"Virginia",rate:0.82,local:0,rank:18,trend:"stable"},
+    "53":{name:"Washington",rate:1.03,local:0,rank:25,trend:"stable"},
+    "54":{name:"West Virginia",rate:0.58,local:0,rank:11,trend:"stable"},
+    "55":{name:"Wisconsin",rate:1.85,local:0,rank:44,trend:"stable"},
+    "56":{name:"Wyoming",rate:0.61,local:0,rank:12,trend:"stable"},
+  },
+  corporate: {
+    "01":{name:"Alabama",rate:6.5,local:0,rank:28,trend:"stable"},
+    "02":{name:"Alaska",rate:9.4,local:0,rank:46,trend:"stable"},
+    "04":{name:"Arizona",rate:4.9,local:0,rank:18,trend:"down"},
+    "05":{name:"Arkansas",rate:4.8,local:0,rank:17,trend:"down"},
+    "06":{name:"California",rate:8.84,local:0,rank:44,trend:"stable"},
+    "08":{name:"Colorado",rate:4.4,local:0,rank:14,trend:"stable"},
+    "09":{name:"Connecticut",rate:7.5,local:0,rank:37,trend:"stable"},
+    "10":{name:"Delaware",rate:8.7,local:0,rank:43,trend:"stable"},
+    "12":{name:"Florida",rate:5.5,local:0,rank:22,trend:"stable"},
+    "13":{name:"Georgia",rate:5.75,local:0,rank:24,trend:"stable"},
+    "15":{name:"Hawaii",rate:6.4,local:0,rank:27,trend:"stable"},
+    "16":{name:"Idaho",rate:5.8,local:0,rank:25,trend:"stable"},
+    "17":{name:"Illinois",rate:9.5,local:0,rank:47,trend:"stable"},
+    "18":{name:"Indiana",rate:4.9,local:0,rank:18,trend:"down"},
+    "19":{name:"Iowa",rate:8.4,local:0,rank:42,trend:"down"},
+    "20":{name:"Kansas",rate:4.0,local:0,rank:10,trend:"stable"},
+    "21":{name:"Kentucky",rate:5.0,local:0,rank:20,trend:"stable"},
+    "22":{name:"Louisiana",rate:7.5,local:0,rank:37,trend:"stable"},
+    "23":{name:"Maine",rate:8.93,local:0,rank:45,trend:"stable"},
+    "24":{name:"Maryland",rate:8.25,local:0,rank:41,trend:"stable"},
+    "25":{name:"Massachusetts",rate:8.0,local:0,rank:40,trend:"stable"},
+    "26":{name:"Michigan",rate:6.0,local:0,rank:26,trend:"stable"},
+    "27":{name:"Minnesota",rate:9.8,local:0,rank:48,trend:"stable"},
+    "28":{name:"Mississippi",rate:5.0,local:0,rank:20,trend:"down"},
+    "29":{name:"Missouri",rate:4.0,local:0,rank:10,trend:"stable"},
+    "30":{name:"Montana",rate:6.75,local:0,rank:30,trend:"stable"},
+    "31":{name:"Nebraska",rate:7.5,local:0,rank:37,trend:"down"},
+    "32":{name:"Nevada",rate:0,local:0,rank:1,trend:"stable"},
+    "33":{name:"New Hampshire",rate:7.6,local:0,rank:36,trend:"down"},
+    "34":{name:"New Jersey",rate:9.0,local:0,rank:45,trend:"stable"},
+    "35":{name:"New Mexico",rate:5.9,local:0,rank:25,trend:"stable"},
+    "36":{name:"New York",rate:6.5,local:0,rank:28,trend:"stable"},
+    "37":{name:"North Carolina",rate:2.5,local:0,rank:5,trend:"down"},
+    "38":{name:"North Dakota",rate:4.31,local:0,rank:13,trend:"stable"},
+    "39":{name:"Ohio",rate:0,local:0,rank:1,trend:"stable"},
+    "40":{name:"Oklahoma",rate:4.0,local:0,rank:10,trend:"stable"},
+    "41":{name:"Oregon",rate:7.6,local:0,rank:36,trend:"stable"},
+    "42":{name:"Pennsylvania",rate:8.99,local:0,rank:46,trend:"down"},
+    "44":{name:"Rhode Island",rate:7.0,local:0,rank:33,trend:"stable"},
+    "45":{name:"South Carolina",rate:5.0,local:0,rank:20,trend:"stable"},
+    "46":{name:"South Dakota",rate:0,local:0,rank:1,trend:"stable"},
+    "47":{name:"Tennessee",rate:6.5,local:0,rank:28,trend:"stable"},
+    "48":{name:"Texas",rate:0,local:0,rank:1,trend:"stable"},
+    "49":{name:"Utah",rate:4.65,local:0,rank:16,trend:"stable"},
+    "50":{name:"Vermont",rate:8.5,local:0,rank:42,trend:"stable"},
+    "51":{name:"Virginia",rate:6.0,local:0,rank:26,trend:"stable"},
+    "53":{name:"Washington",rate:0,local:0,rank:1,trend:"stable"},
+    "54":{name:"West Virginia",rate:6.5,local:0,rank:28,trend:"stable"},
+    "55":{name:"Wisconsin",rate:7.9,local:0,rank:39,trend:"stable"},
+    "56":{name:"Wyoming",rate:0,local:0,rank:1,trend:"stable"},
+  }
+};
+
+const LAYER_CONFIG = {
+  income:    { label:"Top Marginal Income Tax", unit:"%", maxRate:14, zeroLabel:"No income tax", avgLabel:"5.0", highLabel:"13.3", zeroCount:"9 states" },
+  sales:     { label:"Combined Sales Tax Rate",  unit:"%", maxRate:12, zeroLabel:"No sales tax",  avgLabel:"6.6", highLabel:"9.55", zeroCount:"5 states" },
+  property:  { label:"Effective Property Tax",   unit:"%", maxRate:2.5, zeroLabel:"Lowest tier",  avgLabel:"1.07", highLabel:"2.23", zeroCount:"1 state"  },
+  corporate: { label:"Corporate Income Tax",     unit:"%", maxRate:10, zeroLabel:"No corp tax",   avgLabel:"5.8", highLabel:"9.8",  zeroCount:"8 states" },
+};
+
+let currentLayer = 'income';
+let map;
+
+function rateToColor(rate, maxRate) {
+  if (rate === 0) return [40, 50, 65, 200];
+  const t = Math.min(rate / maxRate, 1);
+  if (t < 0.3) {
+    const s = t / 0.3;
+    return [Math.round(26*(1-s)+245*s), Math.round(158*(1-s)+158*s), Math.round(110*(1-s)+11*s), 200];
+  } else if (t < 0.65) {
+    const s = (t-0.3)/0.35;
+    return [Math.round(245*(1-s)+239*s), Math.round(158*(1-s)+68*s), Math.round(11*(1-s)+68*s), 200];
+  } else {
+    const s = (t-0.65)/0.35;
+    return [Math.round(239*(1-s)+180*s), Math.round(68*(1-s)+0*s), Math.round(68*(1-s)+0*s), 200];
+  }
+}
+
+function buildFillExpression(layer) {
+  const data = TAX_DATA[layer];
+  const cfg = LAYER_CONFIG[layer];
+  const expr = ['match', ['get', 'STATE_FIPS']];
+  for (const [fips, d] of Object.entries(data)) {
+    const c = rateToColor(d.rate + (d.local||0), cfg.maxRate);
+    expr.push(fips, `rgba(${c[0]},${c[1]},${c[2]},${c[3]/255})`);
+  }
+  expr.push('rgba(30,40,55,0.5)');
+  return expr;
+}
+
+function setLayer(layer) {
+  currentLayer = layer;
+  document.querySelectorAll('.ctrl-btn').forEach((b,i) => {
+    b.classList.toggle('active', ['income','sales','property','corporate'][i] === layer);
+  });
+  const cfg = LAYER_CONFIG[layer];
+  document.getElementById('stat-avg').innerHTML = cfg.avgLabel + '<small>%</small>';
+  document.getElementById('stat-high').innerHTML = cfg.highLabel + '<small>%</small>';
+  document.getElementById('stat-zero').innerHTML = cfg.zeroCount.replace(' ', '<small> ') + '</small>';
+  if (map && map.getLayer('states-fill')) {
+    map.setPaintProperty('states-fill', 'fill-color', buildFillExpression(layer));
+  }
+}
+
+// ── Init map ──
+map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    sources: {
+      'osm-tiles': {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        attribution: '© Esri, DeLorme, USGS, NPS'
+      },
+      'states': {
+        type: 'geojson',
+        data: 'https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json',
+        generateId: true
+      }
+    },
+    layers: [
+      { id: 'background', type: 'background', paint: { 'background-color': '#080c10' } },
+      { id: 'osm', type: 'raster', source: 'osm-tiles', paint: { 'raster-opacity': 0.92 } },
+    ]
+  },
+  center: [-98, 39],
+  zoom: 3.8,
+  minZoom: 2,
+  maxZoom: 12,
+  bearing: 0,
+  pitch: 0,
+});
+
+map.on('load', () => {
+  // States fill layer
+  map.addLayer({
+    id: 'states-fill',
+    type: 'fill',
+    source: 'states',
+    paint: {
+      'fill-color': buildFillExpression(currentLayer),
+      'fill-opacity': 0.55,
+    }
+  });
+
+  // State borders
+  map.addLayer({
+    id: 'states-line',
+    type: 'line',
+    source: 'states',
+    paint: {
+      'line-color': 'rgba(255,245,220,0.55)',
+      'line-width': 1.6,
+    }
+  });
+
+  // Hover highlight
+  map.addLayer({
+    id: 'states-hover',
+    type: 'fill',
+    source: 'states',
+    paint: {
+      'fill-color': 'rgba(0,229,255,0.12)',
+      'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0]
+    }
+  });
+
+  let hoveredId = null;
+
+  map.on('mousemove', 'states-fill', (e) => {
+    map.getCanvas().style.cursor = 'crosshair';
+    if (e.features.length > 0) {
+      if (hoveredId !== null) map.setFeatureState({source:'states',id:hoveredId},{hover:false});
+      hoveredId = e.features[0].id;
+      map.setFeatureState({source:'states',id:hoveredId},{hover:true});
+
+      const props = e.features[0].properties;
+      const stateName = props.name || props.NAME || props.state_name || 'Unknown';
+      const data = TAX_DATA[currentLayer];
+      const match = Object.values(data).find(d => d.name.toLowerCase() === stateName.toLowerCase());
+      const cfg = LAYER_CONFIG[currentLayer];
+
+      if (match) {
+        const totalRate = match.rate + (match.local || 0);
+        const trendIcon = match.trend === 'up' ? '↑' : match.trend === 'down' ? '↓' : '→';
+        const trendColor = match.trend === 'up' ? 'var(--accent2)' : match.trend === 'down' ? '#1a9e6e' : 'var(--muted)';
+
+        document.getElementById('popup-inner').innerHTML = `
+          <div class="popup-name">${match.name}</div>
+          <div class="popup-row">
+            <span class="popup-label">${cfg.label}</span>
+            <span class="popup-val accent">${match.rate}${cfg.unit}</span>
+          </div>
+          ${match.local ? `<div class="popup-row">
+            <span class="popup-label">+ Local Rate</span>
+            <span class="popup-val">${match.local}${cfg.unit}</span>
+          </div>
+          <div class="popup-row">
+            <span class="popup-label">Combined</span>
+            <span class="popup-val warn">${totalRate.toFixed(2)}${cfg.unit}</span>
+          </div>` : ''}
+          <div class="popup-row">
+            <span class="popup-label">National Rank</span>
+            <span class="popup-val">#${match.rank} <small style="color:var(--muted)">/ 51</small></span>
+          </div>
+          <div class="popup-row">
+            <span class="popup-label">Trend (YoY)</span>
+            <span class="popup-val" style="color:${trendColor}">${trendIcon} ${match.trend}</span>
+          </div>
+        `;
+
+        const popup = document.getElementById('popup');
+        popup.style.display = 'block';
+        popup.style.left = e.point.x + 'px';
+        popup.style.top = e.point.y + 'px';
+      }
+    }
+  });
+
+  map.on('mouseleave', 'states-fill', () => {
+    if (hoveredId !== null) map.setFeatureState({source:'states',id:hoveredId},{hover:false});
+    hoveredId = null;
+    document.getElementById('popup').style.display = 'none';
+  });
+
+  // Hide loading
+  setTimeout(() => {
+    const l = document.getElementById('loading');
+    l.style.opacity = '0';
+    setTimeout(() => l.style.display = 'none', 600);
+  }, 800);
+});
+
+map.on('error', (e) => { console.warn('Map error:', e); });
+
+// ── Pennsylvania detail — ~2,600 municipal EIT jurisdictions ──
+let paLayersLoaded = false;
+
+function seededRand(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = (Math.imul(h, 31) ^ str.charCodeAt(i)) >>> 0;
+  return (h % 10000) / 10000;
+}
+
+async function focusPA() {
+  map.flyTo({ center: [-77.5, 40.9], zoom: 7.5, duration: 2000 });
+  if (paLayersLoaded) return;
+
+  const btn = document.getElementById('btn-pa');
+  btn.textContent = 'Loading…';
+  btn.disabled = true;
+
+  // Census TIGERweb — PA county subdivisions (MCDs = boroughs, townships, cities)
+  // Paginated: PA has ~2,560 MCDs, API returns max 1000 per call
+  const base = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer/1/query';
+  const qs = (offset) =>
+    `?where=STATE%3D'42'&outFields=NAME%2CGEOID%2CCOUNTY&returnGeometry=true&outSR=4326` +
+    `&resultOffset=${offset}&resultRecordCount=1000&f=geojson`;
+
+  try {
+    const pages = await Promise.all(
+      [0, 1000, 2000].map(off => fetch(base + qs(off)).then(r => r.json()))
+    );
+
+    const features = pages.flatMap(p => p.features || []).filter(f => f?.geometry);
+    console.log(`PA municipalities loaded: ${features.length} features`);
+
+    // Attach simulated earned income tax rates (0.5% – 3.5%)
+    features.forEach(f => {
+      const seed = (f.properties.NAME || '') + (f.properties.GEOID || '');
+      f.properties.eit_rate = parseFloat((0.5 + seededRand(seed) * 3.0).toFixed(2));
+    });
+
+    const geojson = { type: 'FeatureCollection', features };
+
+    map.addSource('pa-munis', { type: 'geojson', data: geojson, generateId: true });
+
+    // Fill — choropleth by EIT rate
+    map.addLayer({
+      id: 'pa-munis-fill',
+      type: 'fill',
+      source: 'pa-munis',
+      minzoom: 5.5,
+      paint: {
+        'fill-color': ['interpolate', ['linear'], ['get', 'eit_rate'],
+          0.5, '#1a9e6e',
+          1.75, '#f59e0b',
+          3.5,  '#ef4444'
+        ],
+        'fill-opacity': 0.62
+      }
+    });
+
+    // Hover highlight
+    map.addLayer({
+      id: 'pa-munis-hover',
+      type: 'fill',
+      source: 'pa-munis',
+      minzoom: 5.5,
+      paint: {
+        'fill-color': 'rgba(0,229,255,0.18)',
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0]
+      }
+    });
+
+    // Borders — thin at low zoom, slightly heavier when zoomed in
+    map.addLayer({
+      id: 'pa-munis-line',
+      type: 'line',
+      source: 'pa-munis',
+      minzoom: 5.5,
+      paint: {
+        'line-color': 'rgba(255,245,220,0.3)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.3, 10, 0.9]
+      }
+    });
+
+    // Hover + popup interactions
+    let paHovId = null;
+    map.on('mousemove', 'pa-munis-fill', (e) => {
+      if (!e.features.length) return;
+      if (paHovId !== null) map.setFeatureState({ source: 'pa-munis', id: paHovId }, { hover: false });
+      paHovId = e.features[0].id;
+      map.setFeatureState({ source: 'pa-munis', id: paHovId }, { hover: true });
+
+      const p = e.features[0].properties;
+      document.getElementById('popup-inner').innerHTML = `
+        <div class="popup-name">${p.NAME}</div>
+        <div class="popup-row">
+          <span class="popup-label">Earned Income Tax</span>
+          <span class="popup-val accent">${p.eit_rate}%</span>
+        </div>
+        <div class="popup-row">
+          <span class="popup-label">County FIPS</span>
+          <span class="popup-val">${p.COUNTY}</span>
+        </div>
+        <div class="popup-row">
+          <span class="popup-label">GEOID</span>
+          <span class="popup-val" style="font-size:10px;letter-spacing:0.05em">${p.GEOID}</span>
+        </div>
+      `;
+      const popup = document.getElementById('popup');
+      popup.style.display = 'block';
+      popup.style.left = e.point.x + 'px';
+      popup.style.top = e.point.y + 'px';
+    });
+
+    map.on('mouseleave', 'pa-munis-fill', () => {
+      if (paHovId !== null) map.setFeatureState({ source: 'pa-munis', id: paHovId }, { hover: false });
+      paHovId = null;
+      document.getElementById('popup').style.display = 'none';
+    });
+
+    paLayersLoaded = true;
+    btn.textContent = 'PA · Active';
+    btn.classList.add('active');
+    btn.disabled = false;
+
+  } catch (err) {
+    console.error('PA load failed:', err);
+    btn.textContent = 'PA · Retry';
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
